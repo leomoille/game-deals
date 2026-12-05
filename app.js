@@ -2,7 +2,6 @@ import { fetchAllGameData } from "./api.js";
 
 // DOM ELEMENTS
 const resultsCount = document.querySelector('#results-count');
-const sortControls = document.querySelector('#sort-controls');
 const sortBy = document.querySelector('#sort-by');
 const sortOrder = document.querySelector('#sort-order');
 
