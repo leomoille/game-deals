@@ -2,6 +2,10 @@ import { fetchAllGameData } from "./api.js";
 
 // DOM ELEMENTS
 const resultsCount = document.querySelector('#results-count');
+const sortControls = document.querySelector('#sort-controls');
+const sortBy = document.querySelector('#sort-by');
+const sortOrder = document.querySelector('#sort-order');
+
 const dealsContainer = document.querySelector('#deals-grid');
 
 // HELPER
@@ -88,6 +92,11 @@ function createGameCard(game) {
     return dealCard;
 }
 
+sortOrder.addEventListener('change', () => {
+    // Trigger the sortBy change event to re-sort the games
+    sortBy.dispatchEvent(new Event('change'));
+});
+
 const games = await fetchAllGameData();
 console.log(games);
 
@@ -103,4 +112,49 @@ games.forEach(game => {
     const gameCard = createGameCard(game);
     dealsContainer.appendChild(gameCard);
 });
+
+// SORTING FUNCTIONALITY
+sortBy.addEventListener('change', () => {
+    const selectedValue = sortBy.value;
+    const isDescending = parseInt(sortOrder.value) === 1;
+
+    games.sort((a, b) => {
+        let valueA, valueB;
+
+        switch (selectedValue) {
+            case 'Savings':
+                valueA = parseFloat(a.savings);
+                valueB = parseFloat(b.savings);
+                break;
+            case 'Price':
+                valueA = parseFloat(a.salePrice);
+                valueB = parseFloat(b.salePrice);
+                break;
+            case 'Title':
+                return isDescending 
+                    ? b.title.localeCompare(a.title) 
+                    : a.title.localeCompare(b.title);
+            case 'Metacritic':
+                valueA = parseFloat(a.metacriticScore);
+                valueB = parseFloat(b.metacriticScore);
+                break;
+            default:
+                return 0;
+        }
+
+        if (isDescending) {
+            return valueB - valueA;
+        } else {
+            return valueA - valueB;
+        }
+    });
+
+    // Re-render the games
+    dealsContainer.innerHTML = '';
+    games.forEach(game => {
+        const gameCard = createGameCard(game);
+        dealsContainer.appendChild(gameCard);
+    });
+});
+
 
