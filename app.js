@@ -31,10 +31,12 @@ const prevPageButton = document.querySelector('#prev-page');
 const nextPageButton = document.querySelector('#next-page');
 const pageInfo = document.querySelector('#page-info');
 
-let games = [];
+const INPUT_DEBOUNCE_MS = 350;
+
 let isLoading = false;
-let hasLoadError = false;
 let latestRequestId = 0;
+let activeController = null;
+let debounceTimerId = null;
 
 const paginationState = {
     currentPage: 0,
@@ -42,12 +44,12 @@ const paginationState = {
     hasNextPage: false
 };
 
-// UNIFIED VIEW STATE (search + filters + sort)
+// UNIFIED QUERY STATE (search + filters + sort -> sent to CheapShark API)
 const state = {
     search: '',
     stores: [],
-    minPrice: 0,
-    maxPrice: Infinity,
+    minPrice: null,
+    maxPrice: null,
     minMetacritic: 0,
     sortBy: sortBy.value,
     isDescending: parseInt(sortOrder.value, 10) === 1
@@ -191,97 +193,87 @@ function parseNumberInput(value, fallback) {
     return Number.isNaN(parsed) ? fallback : parsed;
 }
 
-function syncFiltersFromDOM() {
-    state.stores = Array.from(storeOptions)
+function getSelectedStores() {
+    return Array.from(storeOptions)
         .filter(option => option.checked)
-        .map(option => option.dataset.storeName);
+        .map(option => ({
+            slug: option.value,
+            name: option.dataset.storeName
+        }));
+}
 
-    state.minPrice = parseNumberInput(priceMinInput.value, 0);
-    state.maxPrice = parseNumberInput(priceMaxInput.value, Infinity);
+function syncFiltersFromDOM() {
+    state.stores = getSelectedStores();
+    state.minPrice = parseNumberInput(priceMinInput.value, null);
+    state.maxPrice = parseNumberInput(priceMaxInput.value, null);
     state.minMetacritic = parseNumberInput(metacriticMinInput.value, 0);
 }
 
 function syncStateFromDOM() {
-    state.search = searchInput.value.trim().toLowerCase();
+    state.search = searchInput.value.trim();
     syncFiltersFromDOM();
     state.sortBy = sortBy.value;
     state.isDescending = parseInt(sortOrder.value, 10) === 1;
 }
 
-function compareGames(a, b) {
-    let valueA, valueB;
-
-    switch (state.sortBy) {
-        case 'Savings':
-            valueA = parseFloat(a.savings);
-            valueB = parseFloat(b.savings);
-            break;
-        case 'Price':
-            valueA = parseFloat(a.salePrice);
-            valueB = parseFloat(b.salePrice);
-            break;
-        case 'Title':
-            return state.isDescending
-                ? b.title.localeCompare(a.title)
-                : a.title.localeCompare(b.title);
-        case 'Metacritic':
-            valueA = parseFloat(a.metacriticScore);
-            valueB = parseFloat(b.metacriticScore);
-            break;
-        default:
-            return 0;
+function cancelPendingDebounce() {
+    if (debounceTimerId !== null) {
+        clearTimeout(debounceTimerId);
+        debounceTimerId = null;
     }
-
-    return state.isDescending ? valueB - valueA : valueA - valueB;
 }
 
-function applyFiltersAndSort() {
-    if (isLoading || hasLoadError) return;
-
-    const visibleGames = games
-        .filter(game => {
-            const salePrice = parseFloat(game.salePrice);
-            const metacriticScore = parseFloat(game.metacriticScore);
-
-            const isSearchMatch = state.search === '' || game.title.toLowerCase().includes(state.search);
-            const isStoreMatch = state.stores.length === 0 || state.stores.includes(game.storeName);
-            const isPriceMatch = salePrice >= state.minPrice && salePrice <= state.maxPrice;
-            const isMetacriticMatch = metacriticScore >= state.minMetacritic;
-
-            return isSearchMatch && isStoreMatch && isPriceMatch && isMetacriticMatch;
-        })
-        .sort(compareGames);
-
-    renderGames(visibleGames);
+function scheduleLoad(pageNumber = 0) {
+    cancelPendingDebounce();
+    debounceTimerId = setTimeout(() => {
+        debounceTimerId = null;
+        loadGames(pageNumber);
+    }, INPUT_DEBOUNCE_MS);
 }
 
-// DATA LOAD (WITH API PAGINATION)
+// DATA LOAD (SERVER-SIDE SEARCH, FILTERS, SORT & PAGINATION)
 async function loadGames(pageNumber = 0) {
+    cancelPendingDebounce();
+
     const targetPage = Math.max(0, pageNumber);
     const requestId = ++latestRequestId;
 
+    if (activeController) {
+        activeController.abort();
+    }
+    activeController = new AbortController();
+
     isLoading = true;
-    hasLoadError = false;
     setUIState('loading');
     updatePaginationUI();
 
     try {
-        const result = await fetchAllGameData(targetPage);
+        const result = await fetchAllGameData({
+            pageNumber: targetPage,
+            search: state.search,
+            stores: state.stores,
+            minPrice: state.minPrice,
+            maxPrice: state.maxPrice,
+            minMetacritic: state.minMetacritic,
+            sortBy: state.sortBy,
+            isDescending: state.isDescending,
+            signal: activeController.signal
+        });
+
         if (requestId !== latestRequestId) return;
 
-        games = result.games;
         paginationState.currentPage = result.pageNumber;
         paginationState.totalPages = result.totalPages;
         paginationState.hasNextPage = result.hasNextPage;
 
         isLoading = false;
-        syncStateFromDOM();
-        applyFiltersAndSort();
+        renderGames(result.games);
         updatePaginationUI();
     } catch (error) {
-        if (requestId !== latestRequestId) return;
+        if (error?.name === 'AbortError' || requestId !== latestRequestId) {
+            return;
+        }
 
-        hasLoadError = true;
         isLoading = false;
         console.error('Erreur lors du chargement des promotions :', error);
         const detail = error instanceof Error && error.message ? ` (${error.message})` : '';
@@ -293,46 +285,61 @@ async function loadGames(pageNumber = 0) {
 // SEARCH EVENTS
 searchForm.addEventListener('submit', (event) => {
     event.preventDefault();
+    state.search = searchInput.value.trim();
+    loadGames(0);
 });
 
 searchInput.addEventListener('input', () => {
-    state.search = searchInput.value.trim().toLowerCase();
-    applyFiltersAndSort();
+    const nextSearch = searchInput.value.trim();
+    if (nextSearch === state.search) return;
+    state.search = nextSearch;
+    scheduleLoad(0);
 });
 
 // SORT EVENTS
 sortBy.addEventListener('change', () => {
     state.sortBy = sortBy.value;
-    applyFiltersAndSort();
+    loadGames(0);
 });
 
 sortOrder.addEventListener('change', () => {
     state.isDescending = parseInt(sortOrder.value, 10) === 1;
-    applyFiltersAndSort();
+    loadGames(0);
 });
 
 // FILTER EVENTS
-filtersForm.addEventListener('change', () => {
-    syncFiltersFromDOM();
-    applyFiltersAndSort();
+storeOptions.forEach(option => {
+    option.addEventListener('change', () => {
+        state.stores = getSelectedStores();
+        loadGames(0);
+    });
+});
+
+metacriticMinInput.addEventListener('change', () => {
+    state.minMetacritic = parseNumberInput(metacriticMinInput.value, 0);
+    loadGames(0);
 });
 
 priceMinInput.addEventListener('input', () => {
-    state.minPrice = parseNumberInput(priceMinInput.value, 0);
-    applyFiltersAndSort();
+    const nextMinPrice = parseNumberInput(priceMinInput.value, null);
+    if (nextMinPrice === state.minPrice) return;
+    state.minPrice = nextMinPrice;
+    scheduleLoad(0);
 });
 
 priceMaxInput.addEventListener('input', () => {
-    state.maxPrice = parseNumberInput(priceMaxInput.value, Infinity);
-    applyFiltersAndSort();
+    const nextMaxPrice = parseNumberInput(priceMaxInput.value, null);
+    if (nextMaxPrice === state.maxPrice) return;
+    state.maxPrice = nextMaxPrice;
+    scheduleLoad(0);
 });
 
 filtersForm.addEventListener('reset', () => {
     state.stores = [];
-    state.minPrice = 0;
-    state.maxPrice = Infinity;
+    state.minPrice = null;
+    state.maxPrice = null;
     state.minMetacritic = 0;
-    applyFiltersAndSort();
+    loadGames(0);
 });
 
 // PAGINATION EVENTS
@@ -348,4 +355,5 @@ nextPageButton.addEventListener('click', () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 
+syncStateFromDOM();
 await loadGames(0);

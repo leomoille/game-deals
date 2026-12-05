@@ -8,7 +8,7 @@ Développée en **HTML5, CSS3 et JavaScript natif (ES Modules)**, sans framework
 
 ## Fonctionnalités
 
-- **Récupération en temps réel** des offres et des boutiques depuis l'API CheapShark (`fetch` + `Promise.all`).
+- **Récupération en temps réel** des offres et des boutiques depuis l'API CheapShark (`fetch` + `AbortController`).
 - **Cartes de promotions** affichant :
   - la miniature du jeu (`loading="lazy"`),
   - le pourcentage de réduction,
@@ -82,14 +82,19 @@ php -S localhost:8000
 
 ## Fonctionnement de l'API
 
-Le module `api.js` interroge en parallèle deux endpoints de l'API publique **CheapShark** :
+Le module `api.js` interroge deux endpoints de l'API publique **CheapShark** :
 
-- `GET https://www.cheapshark.com/api/1.0/deals?pageNumber=<n>&pageSize=60` - récupère une page de promotions (pagination 0-indexée, nombre total de pages lu depuis l'en-tête `X-Total-Page-Count`).
-  - Exemple pour la **page 1** : `GET https://www.cheapshark.com/api/1.0/deals?pageNumber=0&pageSize=60`
-  - Exemple pour la **page 2** : `GET https://www.cheapshark.com/api/1.0/deals?pageNumber=1&pageSize=60`
-- `GET https://www.cheapshark.com/api/1.0/stores?storeID=1,7,13,25` - récupère les informations des boutiques correspondantes (mises en cache en mémoire après le premier appel).
+- `GET https://www.cheapshark.com/api/1.0/deals` - recherche, filtrage, tri et pagination **côté API** sur l'ensemble du catalogue grâce aux paramètres :
+  - `pageNumber` (0-indexé) et `pageSize=60` (nombre total de pages lu depuis l'en-tête `X-Total-Page-Count`),
+  - `title` (recherche par titre),
+  - `storeID` (identifiants des boutiques sélectionnées séparés par des virgules),
+  - `lowerPrice` / `upperPrice` (fourchette de prix en dollars),
+  - `metacritic` (score minimal),
+  - `sortBy` (`Savings`, `Price`, `Title`, `Metacritic`) et `desc` (`1` décroissant, `0` croissant).
+  - Exemple pour la **page 2** filtrée sur Steam : `GET https://www.cheapshark.com/api/1.0/deals?pageNumber=1&pageSize=60&sortBy=Savings&desc=1&storeID=1`
+- `GET https://www.cheapshark.com/api/1.0/stores` - récupère la liste des boutiques (mise en cache en mémoire après le premier appel) pour associer chaque `storeID` à son nom.
 
-La fonction `fetchAllGameData(pageNumber = 0, pageSize = 60)` associe chaque jeu au nom de sa boutique et retourne un objet contenant :
+La fonction `fetchAllGameData(options)` (avec support `AbortController` pour annuler les requêtes obsolètes) retourne un objet contenant :
 
 - `games` : tableau d'offres normalisées (`title`, `storeName`, `gameID`, `salePrice`, `normalPrice`, `savings`, `metacriticScore`, `releaseDate`, `dealRating`, `thumb`),
 - `pageNumber` : index de la page courante (à partir de `0`),
