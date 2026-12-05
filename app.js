@@ -1,6 +1,7 @@
 import { fetchAllGameData } from "./api.js";
 
 // DOM ELEMENTS
+const resultsCount = document.querySelector('#results-count');
 const dealsContainer = document.querySelector('#deals-grid');
 
 // HELPER
@@ -89,6 +90,12 @@ function createGameCard(game) {
 
 const games = await fetchAllGameData();
 console.log(games);
+
+// UPDATE RESULTS COUNT
+resultsCount.textContent = `${games.length} offres trouvées`;
+
+// CLEAR PREVIOUS RESULTS
+dealsContainer.innerHTML = '';
 
 // RENDER GAMES
 games.forEach(game => {
