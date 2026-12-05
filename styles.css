@@ -398,12 +398,12 @@ a {
     transition: transform 0.14s ease;
 }
 
-.checkbox-pill input:checked + .checkbox-pill__box {
+.checkbox-pill input:checked+.checkbox-pill__box {
     background-color: var(--color-primary);
     border-color: var(--color-primary);
 }
 
-.checkbox-pill input:checked + .checkbox-pill__box::after {
+.checkbox-pill input:checked+.checkbox-pill__box::after {
     transform: rotate(45deg) scale(1);
 }
 
