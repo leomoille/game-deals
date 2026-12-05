@@ -67,7 +67,7 @@ function createGameCard(game) {
 
     const dealCardMetacritic = document.createElement('span');
     dealCardMetacritic.classList.add('score-badge', `score-badge--${game.metacriticScore >= 75 ? 'high' : game.metacriticScore >= 50 ? 'mid' : 'low'}`);
-    dealCardMetacritic.textContent = `Metacritic: ${game.metacriticScore}`;
+    dealCardMetacritic.textContent = `Metacritic: ${game.metacriticScore === '0' ? 'N/A' : game.metacriticScore}`;
 
     dealCardBody.appendChild(dealCardTitle);
     dealCardRatingsContainer.appendChild(dealCardMetacritic);
@@ -88,7 +88,7 @@ function createGameCard(game) {
 
     const dealCardSalePrice = document.createElement('span');
     dealCardSalePrice.classList.add('price-block__sale');
-    dealCardSalePrice.textContent = `$${game.salePrice}`;
+    dealCardSalePrice.textContent = parseFloat(game.salePrice) === 0.00 ? 'FREE' : `$${game.salePrice}`;
 
     const dealCardShowOfferButton = document.createElement('a');
     dealCardShowOfferButton.classList.add('btn', 'btn--outline', 'deal-card__cta');
