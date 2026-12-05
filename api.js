@@ -2,24 +2,51 @@ const DEALS_URL = 'https://www.cheapshark.com/api/1.0/deals';
 const STORES_URL = 'https://www.cheapshark.com/api/1.0/stores';
 const DEFAULT_PAGE_SIZE = 60;
 
-const DEFAULT_STORE_IDS = {
-    'steam': '1',
-    'gog': '7',
-    'ubisoft-store': '13',
-    'epic-games-store': '25'
+const ALLOWED_STORES = {
+    'steam': { id: '1', label: 'Steam', names: ['steam'] },
+    'gog': { id: '7', label: 'GOG', names: ['gog'] },
+    'ea-app': { id: '8', label: 'EA App', names: ['origin', 'ea app', 'ea'] },
+    'ubisoft-store': { id: '13', label: 'Ubisoft Store', names: ['uplay', 'ubisoft store', 'ubisoft connect'] },
+    'epic-games-store': { id: '25', label: 'Epic Games Store', names: ['epic games store'] }
 };
 
 let storesPromise = null;
 
+function resolveStoreId(slug, name, allStores) {
+    const config = ALLOWED_STORES[slug];
+    const candidateNames = new Set([
+        ...(config?.names ?? []),
+        ...(name ? [name.toLowerCase()] : [])
+    ]);
+
+    const match = allStores.find(
+        store => candidateNames.has(store.storeName.toLowerCase())
+    );
+
+    return match?.storeID ?? config?.id ?? null;
+}
+
 function resolveStoreIds(selectedStores, allStores) {
-    return selectedStores
-        .map(({ slug, name }) => {
-            const match = allStores.find(
-                store => store.storeName.toLowerCase() === name.toLowerCase()
-            );
-            return match?.storeID ?? DEFAULT_STORE_IDS[slug] ?? null;
-        })
-        .filter(Boolean);
+    const targets = selectedStores.length > 0
+        ? selectedStores
+        : Object.keys(ALLOWED_STORES).map(slug => ({ slug, name: '' }));
+
+    return [...new Set(
+        targets
+            .map(({ slug, name }) => resolveStoreId(slug, name, allStores))
+            .filter(Boolean)
+    )];
+}
+
+function getStoreDisplayName(storeID, allStores) {
+    const store = allStores.find(s => s.storeID === storeID);
+    const apiName = store?.storeName?.toLowerCase();
+
+    const allowed = Object.values(ALLOWED_STORES).find(
+        config => config.id === storeID || (apiName && config.names.includes(apiName))
+    );
+
+    return allowed?.label ?? store?.storeName ?? 'AUCUN ID TROUVÉ';
 }
 
 export async function fetchAllGameData({
@@ -37,19 +64,17 @@ export async function fetchAllGameData({
     const allStores = await fetchStores();
 
     const dealsUrl = new URL(DEALS_URL);
-    dealsUrl.searchParams.set('onSale', "1");
+    dealsUrl.searchParams.set('onSale', '1');
     dealsUrl.searchParams.set('pageNumber', String(pageNumber));
     dealsUrl.searchParams.set('pageSize', String(pageSize));
     dealsUrl.searchParams.set('sortBy', sortBy);
     dealsUrl.searchParams.set('desc', isDescending ? '1' : '0');
 
+    const storeIds = resolveStoreIds(stores, allStores);
+    dealsUrl.searchParams.set('storeID', storeIds.join(','));
+
     if (search) {
         dealsUrl.searchParams.set('title', search);
-    }
-
-    const storeIds = resolveStoreIds(stores, allStores);
-    if (storeIds.length > 0) {
-        dealsUrl.searchParams.set('storeID', storeIds.join(','));
     }
 
     if (minPrice !== null && minPrice > 0) {
@@ -78,22 +103,18 @@ export async function fetchAllGameData({
 
     const games = await gamesResponse.json();
 
-    const mappedGames = games.map(game => {
-        const store = allStores.find(s => s.storeID === game.storeID);
-
-        return {
-            title: game.title,
-            storeName: store?.storeName ?? 'AUCUN ID TROUVÉ',
-            gameID: game.gameID,
-            salePrice: game.salePrice,
-            normalPrice: game.normalPrice,
-            savings: game.savings,
-            metacriticScore: game.metacriticScore,
-            releaseDate: game.releaseDate,
-            dealRating: game.dealRating,
-            thumb: game.thumb
-        };
-    });
+    const mappedGames = games.map(game => ({
+        title: game.title,
+        storeName: getStoreDisplayName(game.storeID, allStores),
+        gameID: game.gameID,
+        salePrice: game.salePrice,
+        normalPrice: game.normalPrice,
+        savings: game.savings,
+        metacriticScore: game.metacriticScore,
+        releaseDate: game.releaseDate,
+        dealRating: game.dealRating,
+        thumb: game.thumb
+    }));
 
     const hasNextPage = mappedGames.length === 0
         ? false

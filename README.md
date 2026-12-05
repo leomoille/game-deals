@@ -17,7 +17,7 @@ Développée en **HTML5, CSS3 et JavaScript natif (ES Modules)**, sans framework
   - le prix normal barré et le prix soldé (ou `FREE` pour les jeux gratuits).
 - **Recherche instantanée** par titre de jeu, combinée en temps réel avec les filtres et le tri actifs.
 - **Filtres combinables** :
-  - par boutique (*Steam*, *GOG*, *Epic Games Store*, *Ubisoft Store*),
+  - par boutique (*Steam*, *GOG*, *Epic Games Store*, *Ubisoft Store*, *EA App*),
   - par fourchette de prix en dollars (min / max),
   - par score Metacritic minimal (`50+`, `60+`, `70+`, `80+`, `90+`),
   - bouton de réinitialisation rapide des filtres.
@@ -87,7 +87,7 @@ Le module `api.js` interroge deux endpoints de l'API publique **CheapShark** :
 - `GET https://www.cheapshark.com/api/1.0/deals` - recherche, filtrage, tri et pagination **côté API** sur l'ensemble du catalogue grâce aux paramètres :
   - `pageNumber` (0-indexé) et `pageSize=60` (nombre total de pages lu depuis l'en-tête `X-Total-Page-Count`),
   - `title` (recherche par titre),
-  - `storeID` (identifiants des boutiques sélectionnées séparés par des virgules),
+  - `storeID` (limité par défaut aux 5 boutiques autorisées : Steam `1`, GOG `7`, EA App `8`, Ubisoft Store `13`, Epic Games Store `25`, ou restreint aux boutiques cochées),
   - `lowerPrice` / `upperPrice` (fourchette de prix en dollars),
   - `metacritic` (score minimal),
   - `sortBy` (`Savings`, `Price`, `Title`, `Metacritic`) et `desc` (`1` décroissant, `0` croissant).

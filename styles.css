@@ -678,14 +678,24 @@ a {
     color: #e9d5ff;
 }
 
-.badge-store--epic {
+.badge-store--epic,
+.badge-store--epic-games-store {
     border-color: rgba(244, 244, 245, 0.35);
     color: #f4f4f5;
 }
 
-.badge-store--ubisoft {
+.badge-store--ubisoft,
+.badge-store--ubisoft-store,
+.badge-store--uplay {
     border-color: rgba(96, 165, 250, 0.45);
     color: #bfdbfe;
+}
+
+.badge-store--origin,
+.badge-store--ea-app,
+.badge-store--ea {
+    border-color: rgba(251, 146, 60, 0.45);
+    color: #fed7aa;
 }
 
 .deal-card__body {
