@@ -1,6 +1,7 @@
 import { fetchAllGameData } from "./api.js";
 
 // DOM ELEMENTS
+const searchForm = document.querySelector('#search-form');
 const searchInput = document.querySelector('#search-input');
 
 const resultsCount = document.querySelector('#results-count');
@@ -22,7 +23,16 @@ const metacriticMinInput = document.querySelector('#filter-metacritic');
 // RESET FILTERS BUTTON
 const resetFiltersButton = document.querySelector('#reset-filters');
 
+// STATUS STATES & GRID
+const loadingState = document.querySelector('#loading-state');
+const errorState = document.querySelector('#error-state');
+const errorMessage = document.querySelector('#error-message');
+const emptyState = document.querySelector('#empty-state');
 const dealsContainer = document.querySelector('#deals-grid');
+
+let games = [];
+let isLoading = false;
+let hasLoadError = false;
 
 // HELPER
 function createGameCard(game) {
@@ -108,29 +118,73 @@ function createGameCard(game) {
     return dealCard;
 }
 
+// UI STATE HELPERS
+function setUIState(state, message = '') {
+    loadingState.hidden = state !== 'loading';
+    errorState.hidden = state !== 'error';
+    emptyState.hidden = state !== 'empty';
+    dealsContainer.hidden = state !== 'ready';
+
+    if (state === 'loading') {
+        resultsCount.textContent = 'Chargement des promotions...';
+    } else if (state === 'error') {
+        resultsCount.textContent = 'Erreur de chargement';
+        errorMessage.textContent = message || 'Une erreur est survenue lors de la communication avec l\'API CheapShark.';
+    }
+}
+
+function renderGames(gamesList) {
+    const count = gamesList.length;
+    resultsCount.textContent = `${count} ${count > 1 ? 'offres trouvées' : 'offre trouvée'}`;
+
+    dealsContainer.innerHTML = '';
+
+    if (count === 0) {
+        setUIState('empty');
+        return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    gamesList.forEach(game => {
+        fragment.appendChild(createGameCard(game));
+    });
+    dealsContainer.appendChild(fragment);
+    setUIState('ready');
+}
+
+// INITIAL DATA LOAD
+async function loadGames() {
+    isLoading = true;
+    hasLoadError = false;
+    setUIState('loading');
+
+    try {
+        games = await fetchAllGameData();
+        games.sort((a, b) => parseFloat(b.savings) - parseFloat(a.savings));
+        renderGames(games);
+    } catch (error) {
+        hasLoadError = true;
+        console.error('Erreur lors du chargement des promotions :', error);
+        const detail = error instanceof Error && error.message ? ` (${error.message})` : '';
+        setUIState('error', `Une erreur est survenue lors de la communication avec l'API CheapShark${detail}.`);
+    } finally {
+        isLoading = false;
+    }
+}
+
+searchForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+});
+
 sortOrder.addEventListener('change', () => {
     // Trigger the sortBy change event to re-sort the games
     sortBy.dispatchEvent(new Event('change'));
 });
 
-const games = await fetchAllGameData();
-console.log(games);
-
-// UPDATE RESULTS COUNT
-resultsCount.textContent = `${games.length} offres trouvées`;
-
-// CLEAR PREVIOUS RESULTS
-dealsContainer.innerHTML = '';
-
-// RENDER GAMES SORTED BY DISCOUNT
-games.sort((a, b) => parseFloat(b.savings) - parseFloat(a.savings));
-games.forEach(game => {
-    const gameCard = createGameCard(game);
-    dealsContainer.appendChild(gameCard);
-});
-
 // SORTING FUNCTIONALITY
 sortBy.addEventListener('change', () => {
+    if (isLoading || hasLoadError) return;
+
     const selectedValue = sortBy.value;
     const isDescending = parseInt(sortOrder.value) === 1;
 
@@ -165,16 +219,13 @@ sortBy.addEventListener('change', () => {
         }
     });
 
-    // Re-render the games
-    dealsContainer.innerHTML = '';
-    games.forEach(game => {
-        const gameCard = createGameCard(game);
-        dealsContainer.appendChild(gameCard);
-    });
+    renderGames(games);
 });
 
 // FILTERING FUNCTIONALITY
 filtersForm.addEventListener('change', () => {
+    if (isLoading || hasLoadError) return;
+
     const selectedStores = Array.from(storeOptions)
         .filter(option => option.checked)
         .map(option => option.dataset.storeName);
@@ -191,26 +242,18 @@ filtersForm.addEventListener('change', () => {
         return isStoreMatch && isPriceMatch && isMetacriticMatch;
     });
 
-    // Update results count
-    resultsCount.textContent = `${filteredGames.length} offres trouvées`;
-
-    // Clear previous results
-    dealsContainer.innerHTML = '';
-
-    // Render filtered games
-    filteredGames.forEach(game => {
-        const gameCard = createGameCard(game);
-        dealsContainer.appendChild(gameCard);
-    });
+    renderGames(filteredGames);
 });
 
 // RESET FILTERS FUNCTIONALITY
 resetFiltersButton.addEventListener('click', () => {
+    if (isLoading || hasLoadError) return;
+
     // Reset all filters
     storeOptions.forEach(option => option.checked = false);
     priceMinInput.value = '';
     priceMaxInput.value = '';
-    metacriticMinInput.value = '';
+    metacriticMinInput.value = '0';
 
     // Trigger the change event to re-render all games
     filtersForm.dispatchEvent(new Event('change'));
@@ -218,18 +261,12 @@ resetFiltersButton.addEventListener('click', () => {
 
 // SEARCH FUNCTIONALITY
 searchInput.addEventListener('input', () => {
+    if (isLoading || hasLoadError) return;
+
     const searchTerm = searchInput.value.toLowerCase();
     const searchedGames = games.filter(game => game.title.toLowerCase().includes(searchTerm));
 
-    // Update results count
-    resultsCount.textContent = `${searchedGames.length} offres trouvées`;
-
-    // Clear previous results
-    dealsContainer.innerHTML = '';
-
-    // Render searched games
-    searchedGames.forEach(game => {
-        const gameCard = createGameCard(game);
-        dealsContainer.appendChild(gameCard);
-    });
+    renderGames(searchedGames);
 });
+
+await loadGames();
