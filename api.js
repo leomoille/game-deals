@@ -1,6 +1,5 @@
 const DEALS_URL = 'https://www.cheapshark.com/api/1.0/deals';
-const STORES_URL = 'https://www.cheapshark.com/api/1.0/stores';
-const ALLOWED_STORES = ['Steam', 'Epic Games Store', 'Ubisoft Store', 'GOG'];
+const STORES_URL = 'https://www.cheapshark.com/api/1.0/stores?storeID=1,7,13,25';
 
 export async function fetchAllGameData() {
     const [gamesResponse, stores] = await Promise.all([
@@ -15,10 +14,6 @@ export async function fetchAllGameData() {
     const games = await gamesResponse.json();
 
     return games
-        .filter(game => {
-            const store = stores.find(s => s.storeID === game.storeID);
-            return store && ALLOWED_STORES.includes(store.storeName);
-        })
         .map(game => {
             const store = stores.find(s => s.storeID === game.storeID);
 
