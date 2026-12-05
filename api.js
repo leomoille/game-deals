@@ -24,7 +24,6 @@ export async function fetchAllGameData() {
             normalPrice: game.normalPrice,
             savings: game.savings,
             metacriticScore: game.metacriticScore,
-            steamRatingPercent: game.steamRatingPercent,
             releaseDate: game.releaseDate,
             dealRating: game.dealRating,
             thumb: game.thumb

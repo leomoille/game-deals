@@ -97,8 +97,10 @@ resultsCount.textContent = `${games.length} offres trouvées`;
 // CLEAR PREVIOUS RESULTS
 dealsContainer.innerHTML = '';
 
-// RENDER GAMES
+// RENDER GAMES SORTED BY DISCOUNT
+games.sort((a, b) => parseFloat(b.savings) - parseFloat(a.savings));
 games.forEach(game => {
     const gameCard = createGameCard(game);
     dealsContainer.appendChild(gameCard);
 });
+
