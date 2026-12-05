@@ -20,9 +20,6 @@ const priceMaxInput = document.querySelector('#filter-price-max');
 // FILTER METACRITIC VALUE SELECTOR
 const metacriticMinInput = document.querySelector('#filter-metacritic');
 
-// RESET FILTERS BUTTON
-const resetFiltersButton = document.querySelector('#reset-filters');
-
 // STATUS STATES & GRID
 const loadingState = document.querySelector('#loading-state');
 const errorState = document.querySelector('#error-state');
@@ -33,6 +30,17 @@ const dealsContainer = document.querySelector('#deals-grid');
 let games = [];
 let isLoading = false;
 let hasLoadError = false;
+
+// UNIFIED VIEW STATE (search + filters + sort)
+const state = {
+    search: '',
+    stores: [],
+    minPrice: 0,
+    maxPrice: Infinity,
+    minMetacritic: 0,
+    sortBy: sortBy.value,
+    isDescending: parseInt(sortOrder.value, 10) === 1
+};
 
 // HELPER
 function createGameCard(game) {
@@ -152,6 +160,76 @@ function renderGames(gamesList) {
     setUIState('ready');
 }
 
+function parseNumberInput(value, fallback) {
+    if (value.trim() === '') return fallback;
+    const parsed = parseFloat(value);
+    return Number.isNaN(parsed) ? fallback : parsed;
+}
+
+function syncFiltersFromDOM() {
+    state.stores = Array.from(storeOptions)
+        .filter(option => option.checked)
+        .map(option => option.dataset.storeName);
+
+    state.minPrice = parseNumberInput(priceMinInput.value, 0);
+    state.maxPrice = parseNumberInput(priceMaxInput.value, Infinity);
+    state.minMetacritic = parseNumberInput(metacriticMinInput.value, 0);
+}
+
+function syncStateFromDOM() {
+    state.search = searchInput.value.trim().toLowerCase();
+    syncFiltersFromDOM();
+    state.sortBy = sortBy.value;
+    state.isDescending = parseInt(sortOrder.value, 10) === 1;
+}
+
+function compareGames(a, b) {
+    let valueA, valueB;
+
+    switch (state.sortBy) {
+        case 'Savings':
+            valueA = parseFloat(a.savings);
+            valueB = parseFloat(b.savings);
+            break;
+        case 'Price':
+            valueA = parseFloat(a.salePrice);
+            valueB = parseFloat(b.salePrice);
+            break;
+        case 'Title':
+            return state.isDescending
+                ? b.title.localeCompare(a.title)
+                : a.title.localeCompare(b.title);
+        case 'Metacritic':
+            valueA = parseFloat(a.metacriticScore);
+            valueB = parseFloat(b.metacriticScore);
+            break;
+        default:
+            return 0;
+    }
+
+    return state.isDescending ? valueB - valueA : valueA - valueB;
+}
+
+function applyFiltersAndSort() {
+    if (isLoading || hasLoadError) return;
+
+    const visibleGames = games
+        .filter(game => {
+            const salePrice = parseFloat(game.salePrice);
+            const metacriticScore = parseFloat(game.metacriticScore);
+
+            const isSearchMatch = state.search === '' || game.title.toLowerCase().includes(state.search);
+            const isStoreMatch = state.stores.length === 0 || state.stores.includes(game.storeName);
+            const isPriceMatch = salePrice >= state.minPrice && salePrice <= state.maxPrice;
+            const isMetacriticMatch = metacriticScore >= state.minMetacritic;
+
+            return isSearchMatch && isStoreMatch && isPriceMatch && isMetacriticMatch;
+        })
+        .sort(compareGames);
+
+    renderGames(visibleGames);
+}
+
 // INITIAL DATA LOAD
 async function loadGames() {
     isLoading = true;
@@ -160,8 +238,9 @@ async function loadGames() {
 
     try {
         games = await fetchAllGameData();
-        games.sort((a, b) => parseFloat(b.savings) - parseFloat(a.savings));
-        renderGames(games);
+        isLoading = false;
+        syncStateFromDOM();
+        applyFiltersAndSort();
     } catch (error) {
         hasLoadError = true;
         console.error('Erreur lors du chargement des promotions :', error);
@@ -172,101 +251,49 @@ async function loadGames() {
     }
 }
 
+// SEARCH EVENTS
 searchForm.addEventListener('submit', (event) => {
     event.preventDefault();
 });
 
-sortOrder.addEventListener('change', () => {
-    // Trigger the sortBy change event to re-sort the games
-    sortBy.dispatchEvent(new Event('change'));
-});
-
-// SORTING FUNCTIONALITY
-sortBy.addEventListener('change', () => {
-    if (isLoading || hasLoadError) return;
-
-    const selectedValue = sortBy.value;
-    const isDescending = parseInt(sortOrder.value) === 1;
-
-    games.sort((a, b) => {
-        let valueA, valueB;
-
-        switch (selectedValue) {
-            case 'Savings':
-                valueA = parseFloat(a.savings);
-                valueB = parseFloat(b.savings);
-                break;
-            case 'Price':
-                valueA = parseFloat(a.salePrice);
-                valueB = parseFloat(b.salePrice);
-                break;
-            case 'Title':
-                return isDescending
-                    ? b.title.localeCompare(a.title)
-                    : a.title.localeCompare(b.title);
-            case 'Metacritic':
-                valueA = parseFloat(a.metacriticScore);
-                valueB = parseFloat(b.metacriticScore);
-                break;
-            default:
-                return 0;
-        }
-
-        if (isDescending) {
-            return valueB - valueA;
-        } else {
-            return valueA - valueB;
-        }
-    });
-
-    renderGames(games);
-});
-
-// FILTERING FUNCTIONALITY
-filtersForm.addEventListener('change', () => {
-    if (isLoading || hasLoadError) return;
-
-    const selectedStores = Array.from(storeOptions)
-        .filter(option => option.checked)
-        .map(option => option.dataset.storeName);
-
-    const minPrice = parseFloat(priceMinInput.value) || 0;
-    const maxPrice = parseFloat(priceMaxInput.value) || Infinity;
-    const minMetacritic = parseFloat(metacriticMinInput.value) || 0;
-
-    const filteredGames = games.filter(game => {
-        const isStoreMatch = selectedStores.length === 0 || selectedStores.includes(game.storeName);
-        const isPriceMatch = game.salePrice >= minPrice && game.salePrice <= maxPrice;
-        const isMetacriticMatch = game.metacriticScore >= minMetacritic;
-
-        return isStoreMatch && isPriceMatch && isMetacriticMatch;
-    });
-
-    renderGames(filteredGames);
-});
-
-// RESET FILTERS FUNCTIONALITY
-resetFiltersButton.addEventListener('click', () => {
-    if (isLoading || hasLoadError) return;
-
-    // Reset all filters
-    storeOptions.forEach(option => option.checked = false);
-    priceMinInput.value = '';
-    priceMaxInput.value = '';
-    metacriticMinInput.value = '0';
-
-    // Trigger the change event to re-render all games
-    filtersForm.dispatchEvent(new Event('change'));
-});
-
-// SEARCH FUNCTIONALITY
 searchInput.addEventListener('input', () => {
-    if (isLoading || hasLoadError) return;
+    state.search = searchInput.value.trim().toLowerCase();
+    applyFiltersAndSort();
+});
 
-    const searchTerm = searchInput.value.toLowerCase();
-    const searchedGames = games.filter(game => game.title.toLowerCase().includes(searchTerm));
+// SORT EVENTS
+sortBy.addEventListener('change', () => {
+    state.sortBy = sortBy.value;
+    applyFiltersAndSort();
+});
 
-    renderGames(searchedGames);
+sortOrder.addEventListener('change', () => {
+    state.isDescending = parseInt(sortOrder.value, 10) === 1;
+    applyFiltersAndSort();
+});
+
+// FILTER EVENTS
+filtersForm.addEventListener('change', () => {
+    syncFiltersFromDOM();
+    applyFiltersAndSort();
+});
+
+priceMinInput.addEventListener('input', () => {
+    state.minPrice = parseNumberInput(priceMinInput.value, 0);
+    applyFiltersAndSort();
+});
+
+priceMaxInput.addEventListener('input', () => {
+    state.maxPrice = parseNumberInput(priceMaxInput.value, Infinity);
+    applyFiltersAndSort();
+});
+
+filtersForm.addEventListener('reset', () => {
+    state.stores = [];
+    state.minPrice = 0;
+    state.maxPrice = Infinity;
+    state.minMetacritic = 0;
+    applyFiltersAndSort();
 });
 
 await loadGames();
