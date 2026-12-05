@@ -14,7 +14,8 @@ Développée en **HTML5, CSS3 et JavaScript natif (ES Modules)**, sans framework
   - le pourcentage de réduction,
   - le badge de la boutique,
   - le score Metacritic (avec code couleur selon le palier, ou `N/A` si indisponible),
-  - le prix normal barré et le prix soldé (ou `FREE` pour les jeux gratuits).
+  - le prix normal barré et le prix soldé (ou `FREE` pour les jeux gratuits),
+  - le bouton **« Voir l'offre »** redirigeant vers la page du jeu sur la boutique correspondante.
 - **Recherche instantanée** par titre de jeu, combinée en temps réel avec les filtres et le tri actifs.
 - **Filtres combinables** :
   - par boutique (*Steam*, *GOG*, *Epic Games Store*, *Ubisoft Store*, *EA App*),
@@ -96,7 +97,7 @@ Le module `api.js` interroge deux endpoints de l'API publique **CheapShark** :
 
 La fonction `fetchAllGameData(options)` (avec support `AbortController` pour annuler les requêtes obsolètes) retourne un objet contenant :
 
-- `games` : tableau d'offres normalisées (`title`, `storeName`, `gameID`, `salePrice`, `normalPrice`, `savings`, `metacriticScore`, `releaseDate`, `dealRating`, `thumb`),
+- `games` : tableau d'offres normalisées (`title`, `storeName`, `gameID`, `dealID`, `dealUrl`, `salePrice`, `normalPrice`, `savings`, `metacriticScore`, `releaseDate`, `dealRating`, `thumb`),
 - `pageNumber` : index de la page courante (à partir de `0`),
 - `totalPages` : nombre total de pages retourné par `X-Total-Page-Count` (ou `null` si indisponible),
 - `hasNextPage` : booléen indiquant si une page suivante est disponible.

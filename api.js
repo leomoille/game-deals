@@ -1,5 +1,6 @@
 const DEALS_URL = 'https://www.cheapshark.com/api/1.0/deals';
 const STORES_URL = 'https://www.cheapshark.com/api/1.0/stores';
+const DEAL_REDIRECT_URL = 'https://www.cheapshark.com/redirect?dealID=';
 const DEFAULT_PAGE_SIZE = 60;
 
 const ALLOWED_STORES = {
@@ -47,6 +48,19 @@ function getStoreDisplayName(storeID, allStores) {
     );
 
     return allowed?.label ?? store?.storeName ?? 'AUCUN ID TROUVÉ';
+}
+
+function buildDealUrl(dealID) {
+    if (typeof dealID !== 'string' || dealID.trim() === '') {
+        return null;
+    }
+
+    // CheapShark renvoie généralement un dealID déjà encodé (%2F, %3D...)
+    const normalizedId = /%[0-9A-Fa-f]{2}/.test(dealID)
+        ? dealID
+        : encodeURIComponent(dealID);
+
+    return `${DEAL_REDIRECT_URL}${normalizedId}`;
 }
 
 export async function fetchAllGameData({
@@ -107,6 +121,8 @@ export async function fetchAllGameData({
         title: game.title,
         storeName: getStoreDisplayName(game.storeID, allStores),
         gameID: game.gameID,
+        dealID: game.dealID,
+        dealUrl: buildDealUrl(game.dealID),
         salePrice: game.salePrice,
         normalPrice: game.normalPrice,
         savings: game.savings,

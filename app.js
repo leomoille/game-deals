@@ -125,10 +125,16 @@ function createGameCard(game) {
 
     const dealCardShowOfferButton = document.createElement('a');
     dealCardShowOfferButton.classList.add('btn', 'btn--outline', 'deal-card__cta');
-    dealCardShowOfferButton.href = '#';
-    dealCardShowOfferButton.target = '_blank';
-    dealCardShowOfferButton.rel = 'noopener noreferrer';
     dealCardShowOfferButton.textContent = 'Voir l\'offre';
+
+    if (game.dealUrl) {
+        dealCardShowOfferButton.href = game.dealUrl;
+        dealCardShowOfferButton.target = '_blank';
+        dealCardShowOfferButton.rel = 'noopener noreferrer';
+        dealCardShowOfferButton.setAttribute('aria-label', `Voir l'offre pour ${game.title} sur ${game.storeName}`);
+    } else {
+        dealCardShowOfferButton.setAttribute('aria-disabled', 'true');
+    }
 
     dealCardPriceBlock.appendChild(dealCardNormalPrice);
     dealCardPriceBlock.appendChild(dealCardSalePrice);
