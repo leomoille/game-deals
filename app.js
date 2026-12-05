@@ -20,16 +20,27 @@ const priceMaxInput = document.querySelector('#filter-price-max');
 // FILTER METACRITIC VALUE SELECTOR
 const metacriticMinInput = document.querySelector('#filter-metacritic');
 
-// STATUS STATES & GRID
+// STATUS STATES, GRID & PAGINATION
 const loadingState = document.querySelector('#loading-state');
 const errorState = document.querySelector('#error-state');
 const errorMessage = document.querySelector('#error-message');
 const emptyState = document.querySelector('#empty-state');
 const dealsContainer = document.querySelector('#deals-grid');
+const pagination = document.querySelector('#pagination');
+const prevPageButton = document.querySelector('#prev-page');
+const nextPageButton = document.querySelector('#next-page');
+const pageInfo = document.querySelector('#page-info');
 
 let games = [];
 let isLoading = false;
 let hasLoadError = false;
+let latestRequestId = 0;
+
+const paginationState = {
+    currentPage: 0,
+    totalPages: null,
+    hasNextPage: false
+};
 
 // UNIFIED VIEW STATE (search + filters + sort)
 const state = {
@@ -127,23 +138,37 @@ function createGameCard(game) {
 }
 
 // UI STATE HELPERS
-function setUIState(state, message = '') {
-    loadingState.hidden = state !== 'loading';
-    errorState.hidden = state !== 'error';
-    emptyState.hidden = state !== 'empty';
-    dealsContainer.hidden = state !== 'ready';
+function setUIState(uiState, message = '') {
+    loadingState.hidden = uiState !== 'loading';
+    errorState.hidden = uiState !== 'error';
+    emptyState.hidden = uiState !== 'empty';
+    dealsContainer.hidden = uiState !== 'ready';
+    pagination.hidden = uiState === 'loading' || uiState === 'error';
 
-    if (state === 'loading') {
+    if (uiState === 'loading') {
         resultsCount.textContent = 'Chargement des promotions...';
-    } else if (state === 'error') {
+    } else if (uiState === 'error') {
         resultsCount.textContent = 'Erreur de chargement';
         errorMessage.textContent = message || 'Une erreur est survenue lors de la communication avec l\'API CheapShark.';
     }
 }
 
+function updatePaginationUI() {
+    const currentDisplayPage = paginationState.currentPage + 1;
+    pageInfo.textContent = paginationState.totalPages !== null
+        ? `Page ${currentDisplayPage} / ${paginationState.totalPages}`
+        : `Page ${currentDisplayPage}`;
+
+    prevPageButton.disabled = isLoading || paginationState.currentPage <= 0;
+    nextPageButton.disabled = isLoading || !paginationState.hasNextPage;
+}
+
 function renderGames(gamesList) {
     const count = gamesList.length;
-    resultsCount.textContent = `${count} ${count > 1 ? 'offres trouvées' : 'offre trouvée'}`;
+    const pageLabel = paginationState.totalPages !== null
+        ? `Page ${paginationState.currentPage + 1} / ${paginationState.totalPages}`
+        : `Page ${paginationState.currentPage + 1}`;
+    resultsCount.textContent = `${count} ${count > 1 ? 'offres trouvées' : 'offre trouvée'} · ${pageLabel}`;
 
     dealsContainer.innerHTML = '';
 
@@ -230,24 +255,38 @@ function applyFiltersAndSort() {
     renderGames(visibleGames);
 }
 
-// INITIAL DATA LOAD
-async function loadGames() {
+// DATA LOAD (WITH API PAGINATION)
+async function loadGames(pageNumber = 0) {
+    const targetPage = Math.max(0, pageNumber);
+    const requestId = ++latestRequestId;
+
     isLoading = true;
     hasLoadError = false;
     setUIState('loading');
+    updatePaginationUI();
 
     try {
-        games = await fetchAllGameData();
+        const result = await fetchAllGameData(targetPage);
+        if (requestId !== latestRequestId) return;
+
+        games = result.games;
+        paginationState.currentPage = result.pageNumber;
+        paginationState.totalPages = result.totalPages;
+        paginationState.hasNextPage = result.hasNextPage;
+
         isLoading = false;
         syncStateFromDOM();
         applyFiltersAndSort();
+        updatePaginationUI();
     } catch (error) {
+        if (requestId !== latestRequestId) return;
+
         hasLoadError = true;
+        isLoading = false;
         console.error('Erreur lors du chargement des promotions :', error);
         const detail = error instanceof Error && error.message ? ` (${error.message})` : '';
         setUIState('error', `Une erreur est survenue lors de la communication avec l'API CheapShark${detail}.`);
-    } finally {
-        isLoading = false;
+        updatePaginationUI();
     }
 }
 
@@ -296,4 +335,17 @@ filtersForm.addEventListener('reset', () => {
     applyFiltersAndSort();
 });
 
-await loadGames();
+// PAGINATION EVENTS
+prevPageButton.addEventListener('click', () => {
+    if (isLoading || paginationState.currentPage <= 0) return;
+    loadGames(paginationState.currentPage - 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+nextPageButton.addEventListener('click', () => {
+    if (isLoading || !paginationState.hasNextPage) return;
+    loadGames(paginationState.currentPage + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+await loadGames(0);
