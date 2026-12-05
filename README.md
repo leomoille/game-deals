@@ -6,6 +6,8 @@ Développée en **HTML5, CSS3 et JavaScript natif (ES Modules)**, sans framework
 
 🌐 **Site en ligne :** [https://game-deals.leomoille.com](https://game-deals.leomoille.com)
 
+![Aperçu de l'application Game Deals](./assets/preview.png)
+
 ## Fonctionnalités
 
 - **Récupération en temps réel** des offres et des boutiques depuis l'API CheapShark (`fetch` + `AbortController`).
@@ -45,12 +47,14 @@ Développée en **HTML5, CSS3 et JavaScript natif (ES Modules)**, sans framework
 
 ```text
 game-deals/
-├── index.html   # Structure de l'interface (header, filtres, états, grille, pagination, footer)
-├── styles.css   # Feuille de styles complète (thème sombre, composants, responsive)
-├── app.js       # Logique applicative (état unifié, rendu DOM, recherche, filtres, tri, pagination)
-├── api.js       # Appels paginés à l'API CheapShark, cache des boutiques et normalisation des données
-├── .htaccess    # Configuration sécurité, HTTPS canonique, CSP, cache et Gzip (o2switch)
-└── README.md    # Documentation du projet
+├── assets/
+│   └── preview.jpg  # Capture d'écran de l'interface pour le README
+├── index.html       # Structure de l'interface (header, filtres, états, grille, pagination, footer)
+├── styles.css       # Feuille de styles complète (thème sombre, composants, responsive)
+├── app.js           # Logique applicative (état unifié, rendu DOM, recherche, filtres, tri, pagination)
+├── api.js           # Appels paginés à l'API CheapShark, cache des boutiques et normalisation des données
+├── .htaccess        # Configuration sécurité, HTTPS canonique, CSP, cache et Gzip (o2switch)
+└── README.md        # Documentation du projet
 ```
 
 ## Lancer le projet en local
@@ -91,8 +95,8 @@ Le module `api.js` interroge deux endpoints de l'API publique **CheapShark** :
   - `storeID` (limité par défaut aux 5 boutiques autorisées : Steam `1`, GOG `7`, EA App `8`, Ubisoft Store `13`, Epic Games Store `25`, ou restreint aux boutiques cochées),
   - `lowerPrice` / `upperPrice` (fourchette de prix en dollars),
   - `metacritic` (score minimal),
-  - `sortBy` (`Savings`, `Price`, `Title`, `Metacritic`) et `desc` (`1` décroissant, `0` croissant).
-  - Exemple pour la **page 2** filtrée sur Steam : `GET https://www.cheapshark.com/api/1.0/deals?pageNumber=1&pageSize=60&sortBy=Savings&desc=1&storeID=1`
+  - `sortBy` (`Savings`, `Price`, `Title`, `Metacritic`) et `desc` (adapté automatiquement à l'ordre par défaut de CheapShark selon le critère).
+  - Exemple pour la **page 2** filtrée sur Steam : `GET https://www.cheapshark.com/api/1.0/deals?onSale=1&pageNumber=1&pageSize=60&sortBy=Savings&desc=0&storeID=1`
 - `GET https://www.cheapshark.com/api/1.0/stores` - récupère la liste des boutiques (mise en cache en mémoire après le premier appel) pour associer chaque `storeID` à son nom.
 
 La fonction `fetchAllGameData(options)` (avec support `AbortController` pour annuler les requêtes obsolètes) retourne un objet contenant :

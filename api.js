@@ -3,6 +3,11 @@ const STORES_URL = 'https://www.cheapshark.com/api/1.0/stores';
 const DEAL_REDIRECT_URL = 'https://www.cheapshark.com/redirect?dealID=';
 const DEFAULT_PAGE_SIZE = 60;
 
+// Sur l'API CheapShark, desc=0 applique l'ordre naturel du critère :
+// - Savings et Metacritic : décroissant par défaut (desc=0)
+// - Price et Title : croissant par défaut (desc=0)
+const DESCENDING_BY_DEFAULT_SORTS = new Set(['Savings', 'Metacritic']);
+
 const ALLOWED_STORES = {
     'steam': { id: '1', label: 'Steam', names: ['steam'] },
     'gog': { id: '7', label: 'GOG', names: ['gog'] },
@@ -50,6 +55,11 @@ function getStoreDisplayName(storeID, allStores) {
     return allowed?.label ?? store?.storeName ?? 'AUCUN ID TROUVÉ';
 }
 
+function resolveDescParam(sortBy, isDescending) {
+    const isDefaultDesc = DESCENDING_BY_DEFAULT_SORTS.has(sortBy);
+    return isDefaultDesc ? (isDescending ? '0' : '1') : (isDescending ? '1' : '0');
+}
+
 function buildDealUrl(dealID) {
     if (typeof dealID !== 'string' || dealID.trim() === '') {
         return null;
@@ -82,7 +92,7 @@ export async function fetchAllGameData({
     dealsUrl.searchParams.set('pageNumber', String(pageNumber));
     dealsUrl.searchParams.set('pageSize', String(pageSize));
     dealsUrl.searchParams.set('sortBy', sortBy);
-    dealsUrl.searchParams.set('desc', isDescending ? '1' : '0');
+    dealsUrl.searchParams.set('desc', resolveDescParam(sortBy, isDescending));
 
     const storeIds = resolveStoreIds(stores, allStores);
     dealsUrl.searchParams.set('storeID', storeIds.join(','));
