@@ -2,8 +2,23 @@ import { fetchAllGameData } from "./api.js";
 
 // DOM ELEMENTS
 const resultsCount = document.querySelector('#results-count');
+
 const sortBy = document.querySelector('#sort-by');
 const sortOrder = document.querySelector('#sort-order');
+
+// FILTER STORES
+const filtersForm = document.querySelector('#filters-form');
+const storeOptions = document.querySelectorAll('input[name="storeID"]');
+
+// FITLER PRICE RANGE
+const priceMinInput = document.querySelector('#filter-price-min');
+const priceMaxInput = document.querySelector('#filter-price-max');
+
+// FILTER METACRITIC VALUE SELECTOR
+const metacriticMinInput = document.querySelector('#filter-metacritic');
+
+// RESET FILTERS BUTTON
+const resetFiltersButton = document.querySelector('#reset-filters');
 
 const dealsContainer = document.querySelector('#deals-grid');
 
@@ -156,4 +171,45 @@ sortBy.addEventListener('change', () => {
     });
 });
 
+// FILTERING FUNCTIONALITY
+filtersForm.addEventListener('change', () => {
+    const selectedStores = Array.from(storeOptions)
+        .filter(option => option.checked)
+        .map(option => option.dataset.storeName);
 
+    const minPrice = parseFloat(priceMinInput.value) || 0;
+    const maxPrice = parseFloat(priceMaxInput.value) || Infinity;
+    const minMetacritic = parseFloat(metacriticMinInput.value) || 0;
+
+    const filteredGames = games.filter(game => {
+        const isStoreMatch = selectedStores.length === 0 || selectedStores.includes(game.storeName);
+        const isPriceMatch = game.salePrice >= minPrice && game.salePrice <= maxPrice;
+        const isMetacriticMatch = game.metacriticScore >= minMetacritic;
+
+        return isStoreMatch && isPriceMatch && isMetacriticMatch;
+    });
+
+    // Update results count
+    resultsCount.textContent = `${filteredGames.length} offres trouvées`;
+
+    // Clear previous results
+    dealsContainer.innerHTML = '';
+
+    // Render filtered games
+    filteredGames.forEach(game => {
+        const gameCard = createGameCard(game);
+        dealsContainer.appendChild(gameCard);
+    });
+});
+
+// RESET FILTERS FUNCTIONALITY
+resetFiltersButton.addEventListener('click', () => {
+    // Reset all filters
+    storeOptions.forEach(option => option.checked = false);
+    priceMinInput.value = '';
+    priceMaxInput.value = '';
+    metacriticMinInput.value = '';
+
+    // Trigger the change event to re-render all games
+    filtersForm.dispatchEvent(new Event('change'));
+});
