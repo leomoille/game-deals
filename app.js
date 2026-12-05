@@ -1,6 +1,8 @@
 import { fetchAllGameData } from "./api.js";
 
 // DOM ELEMENTS
+const searchInput = document.querySelector('#search-input');
+
 const resultsCount = document.querySelector('#results-count');
 
 const sortBy = document.querySelector('#sort-by');
@@ -145,8 +147,8 @@ sortBy.addEventListener('change', () => {
                 valueB = parseFloat(b.salePrice);
                 break;
             case 'Title':
-                return isDescending 
-                    ? b.title.localeCompare(a.title) 
+                return isDescending
+                    ? b.title.localeCompare(a.title)
                     : a.title.localeCompare(b.title);
             case 'Metacritic':
                 valueA = parseFloat(a.metacriticScore);
@@ -212,4 +214,22 @@ resetFiltersButton.addEventListener('click', () => {
 
     // Trigger the change event to re-render all games
     filtersForm.dispatchEvent(new Event('change'));
+});
+
+// SEARCH FUNCTIONALITY
+searchInput.addEventListener('input', () => {
+    const searchTerm = searchInput.value.toLowerCase();
+    const searchedGames = games.filter(game => game.title.toLowerCase().includes(searchTerm));
+
+    // Update results count
+    resultsCount.textContent = `${searchedGames.length} offres trouvées`;
+
+    // Clear previous results
+    dealsContainer.innerHTML = '';
+
+    // Render searched games
+    searchedGames.forEach(game => {
+        const gameCard = createGameCard(game);
+        dealsContainer.appendChild(gameCard);
+    });
 });
