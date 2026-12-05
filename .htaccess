@@ -1,0 +1,124 @@
+# ==============================================================================
+# Game Deals — Configuration de sécurité et performances (.htaccess pour o2switch)
+# Site statique HTML / CSS / JS (ES Modules) + API CheapShark
+# ==============================================================================
+
+# Définir le fichier d'index et l'encodage par défaut
+DirectoryIndex index.html
+AddDefaultCharset UTF-8
+
+# Empêcher le listage des répertoires et masquer la signature du serveur
+Options -Indexes
+ServerSignature Off
+
+# S'assurer que les modules ES (.js/.mjs) ont le bon type MIME (requis avec nosniff)
+<IfModule mod_mime.c>
+    AddType text/javascript .js .mjs
+    AddType text/css .css
+    AddType image/svg+xml .svg .svgz
+</IfModule>
+
+# ==============================================================================
+# 1. REDIRECTION HTTPS, MÉTHODES HTTP & PROTECTION DES FICHIERS CACHÉS
+# ==============================================================================
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Forcer HTTPS vers le domaine canonique game-deals.leomoille.com
+    # Compatible SSL o2switch / Let's Encrypt et proxy Cloudflare
+    # Exclut /.well-known/ pour ne jamais bloquer la validation AutoSSL / Let's Encrypt
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteRule ^(.*)$ https://game-deals.leomoille.com/$1 [R=301,L]
+
+    # Forcer le nom d'hôte canonique (bloque l'accès via www.game-deals.leomoille.com
+    # ou via un sous-dossier de leomoille.com)
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteCond %{HTTP_HOST} !^game-deals\.leomoille\.com$ [NC]
+    RewriteRule ^(.*)$ https://game-deals.leomoille.com/$1 [R=301,L]
+
+    # N'autoriser que les requêtes GET et HEAD (site 100 % statique)
+    RewriteCond %{REQUEST_METHOD} !^(GET|HEAD)$ [NC]
+    RewriteRule ^ - [R=405,L]
+
+    # Bloquer l'accès aux fichiers et dossiers cachés (.git, .env, .htaccess...)
+    # tout en autorisant /.well-known/ pour le renouvellement SSL (AutoSSL / Let's Encrypt)
+    RewriteRule (^|/)\.(?!well-known(/|$)) - [F,L]
+</IfModule>
+
+# ==============================================================================
+# 2. PROTECTION DES FICHIERS SENSIBLES ET BLOCAGE PHP
+# ==============================================================================
+# Bloquer l'accès aux fichiers de configuration, sauvegardes, logs et scripts PHP
+# (ce projet est purement statique et n'utilise pas PHP)
+<FilesMatch "(^\.|(\.(bak|config|dist|env|ini|log|md|old|orig|ph(p[3-8]?|tml|ar)|sh|sql|swp|tmp|ya?ml)$))">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# ==============================================================================
+# 3. EN-TÊTES HTTP DE SÉCURITÉ
+# ==============================================================================
+<IfModule mod_headers.c>
+    # Supprimer les en-têtes exposant la version du serveur / PHP
+    Header always unset X-Powered-By
+    Header always unset Server
+
+    # HSTS : force le navigateur à utiliser HTTPS (uniquement envoyé en HTTPS)
+    # Note : ajoutez "; includeSubDomains" uniquement si tous vos sous-domaines sont en HTTPS
+    Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
+
+    # Empêcher le MIME-sniffing (protection XSS)
+    Header always set X-Content-Type-Options "nosniff"
+
+    # Empêcher l'intégration du site dans une iframe (anti-clickjacking)
+    Header always set X-Frame-Options "DENY"
+
+    # Contrôler les informations envoyées dans l'en-tête Referer
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+    # Isolation d'origine (sans COEP require-corp afin de ne pas bloquer les miniatures externes)
+    Header always set Cross-Origin-Opener-Policy "same-origin"
+    Header always set Cross-Origin-Resource-Policy "same-origin"
+
+    # Désactiver les API navigateur inutilisées
+    Header always set Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
+
+    # Content Security Policy (CSP) stricte adaptée à ce projet :
+    # - Scripts & styles locaux uniquement ('self', aucun script/style inline)
+    # - Appels fetch autorisés uniquement vers l'API CheapShark
+    # - Images autorisées en HTTPS (miniatures Steam, GOG, Epic, Ubisoft, etc.) + data:
+    Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://www.cheapshark.com; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests"
+</IfModule>
+
+# ==============================================================================
+# 4. COMPRESSION GZIP & CACHE NAVIGATEUR (PERFORMANCES)
+# ==============================================================================
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json image/svg+xml
+</IfModule>
+
+<IfModule mod_expires.c>
+    ExpiresActive On
+
+    # HTML non mis en cache longtemps pour refléter rapidement les mises à jour
+    ExpiresByType text/html "access plus 0 seconds"
+
+    # CSS et JS (durée modérée car les fichiers ne sont pas versionnés par hash)
+    ExpiresByType text/css "access plus 1 day"
+    ExpiresByType text/javascript "access plus 1 day"
+    ExpiresByType application/javascript "access plus 1 day"
+
+    # Images et icônes éventuelles
+    ExpiresByType image/svg+xml "access plus 1 month"
+    ExpiresByType image/png "access plus 1 month"
+    ExpiresByType image/jpeg "access plus 1 month"
+    ExpiresByType image/webp "access plus 1 month"
+    ExpiresByType image/x-icon "access plus 1 month"
+</IfModule>
