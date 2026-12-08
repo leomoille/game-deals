@@ -2,7 +2,7 @@
 
 Application web front-end permettant de parcourir, rechercher, filtrer et trier les promotions de jeux vidéo PC en temps réel grâce à l'API publique **CheapShark**.
 
-Développée en **HTML5, CSS3 et JavaScript natif (ES Modules)**, sans framework ni dépendance externe.
+Développée en **HTML5, CSS3 et TypeScript**, compilé en JavaScript natif (ES Modules), sans framework ni dépendance d'exécution.
 
 🌐 **Site en ligne :** [https://game-deals.leomoille.com](https://game-deals.leomoille.com)
 
@@ -39,7 +39,7 @@ Développée en **HTML5, CSS3 et JavaScript natif (ES Modules)**, sans framework
 | :--------------------- | :------------------------------------------------------------------------------ |
 | **Structure**          | HTML5 sémantique, attributs ARIA et classes d'accessibilité (`.sr-only`)        |
 | **Styles**             | CSS3 natif (variables CSS, Grid, Flexbox, `:has()`, `backdrop-filter`)          |
-| **Logique**            | JavaScript ES Modules (`type="module"`), `top-level await`, Fetch API           |
+| **Logique**            | TypeScript strict, JavaScript ES Modules (`type="module"`), `top-level await`, Fetch API |
 | **Données**            | [API CheapShark v1.0](https://apidocs.cheapshark.com/) (publique, sans clé API) |
 | **Serveur & Sécurité** | Apache `.htaccess`                                                              |
 
@@ -48,18 +48,24 @@ Développée en **HTML5, CSS3 et JavaScript natif (ES Modules)**, sans framework
 ```text
 game-deals/
 ├── assets/
-│   └── preview.jpg  # Capture d'écran de l'interface pour le README
+│   └── preview.png  # Capture d'écran de l'interface pour le README
 ├── index.html       # Structure de l'interface (header, filtres, états, grille, pagination, footer)
 ├── styles.css       # Feuille de styles complète (thème sombre, composants, responsive)
-├── app.js           # Logique applicative (état unifié, rendu DOM, recherche, filtres, tri, pagination)
-├── api.js           # Appels paginés à l'API CheapShark, cache des boutiques et normalisation des données
+├── src/
+│   ├── main.ts      # Logique applicative et rendu DOM
+│   ├── api.ts       # Appels à l'API CheapShark et normalisation des données
+│   └── types.ts     # Types partagés
+├── scripts/         # Copie des fichiers statiques pour le build
+├── tests/           # Vérification du contenu du build
+├── dist/            # Site généré, prêt à être déployé (non suivi par Git)
 ├── .htaccess        # Configuration sécurité, HTTPS canonique, CSP, cache et Gzip (o2switch)
+├── tsconfig.json    # Configuration TypeScript stricte
 └── README.md        # Documentation du projet
 ```
 
 ## Lancer le projet en local
 
-> **Important :** le projet utilise des **ES Modules** (`<script type="module" src="./app.js">`). L'ouverture directe de `index.html` via le protocole `file://` est bloquée par la politique CORS des navigateurs ; il faut utiliser un serveur HTTP local.
+> **Important :** les sources TypeScript doivent être compilées avant de lancer le site. Les ES Modules nécessitent un serveur HTTP ; l'ouverture de `index.html` via `file://` ne convient pas.
 
 1. **Cloner le dépôt :**
 
@@ -68,26 +74,41 @@ git clone https://github.com/leomoille/game-deals.git
 cd game-deals
 ```
 
-2. **Démarrer un serveur local** (au choix) :
+2. **Installer les dépendances et construire le site** avec Node.js et la version de pnpm indiquée dans `package.json` :
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+3. **Démarrer un serveur local depuis `dist`** (au choix) :
 
 ```bash
 # Avec Python 3
-python3 -m http.server 8000
+python3 -m http.server 8000 --directory dist
 
 # Ou avec Node.js
-npx serve .
+npx serve dist
 
 # Ou avec PHP
-php -S localhost:8000
+php -S localhost:8000 -t dist
 ```
 
-3. **Ouvrir dans le navigateur :** [http://localhost:8000](http://localhost:8000)
+4. **Ouvrir dans le navigateur :** [http://localhost:8000](http://localhost:8000)
 
-*(Alternativement, l'extension **Live Server** de VS Code fonctionne directement.)*
+Après un premier build, `pnpm watch` recompile les modifications TypeScript ; relancer `pnpm build` après une modification de HTML, CSS ou `.htaccess`.
+
+## Vérification et déploiement
+
+- `pnpm typecheck` vérifie le typage strict sans générer de fichiers, notamment les variables et paramètres inutilisés.
+- `pnpm test` reconstruit le site et vérifie le contenu et les références du dossier de déploiement.
+- `pnpm build` efface l'ancien `dist`, compile le TypeScript sans source maps et copie les fichiers statiques nécessaires.
+
+Pour déployer manuellement, transférer **le contenu** de `dist` à la racine du site Apache, y compris le fichier caché `.htaccess` ; ne pas transférer les sources ni `node_modules`. Le serveur doit autoriser les directives `.htaccess` utilisées et les modules Apache correspondants. Les redirections de ce fichier ciblent le domaine `game-deals.leomoille.com` : les adapter avant un déploiement sur un autre domaine. Vérifier le site et les requêtes vers l'API après le transfert.
 
 ## Fonctionnement de l'API
 
-Le module `api.js` interroge deux endpoints de l'API publique **CheapShark** :
+Le module `src/api.ts` interroge deux endpoints de l'API publique **CheapShark** :
 
 - `GET https://www.cheapshark.com/api/1.0/deals` - recherche, filtrage, tri et pagination **côté API** sur l'ensemble du catalogue grâce aux paramètres :
   - `pageNumber` (0-indexé) et `pageSize=60` (nombre total de pages lu depuis l'en-tête `X-Total-Page-Count`),

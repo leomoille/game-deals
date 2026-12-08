@@ -4,8 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "tsc",
+    "test": "pnpm build && node --test",
+    "build": "pnpm clean && tsc && node scripts/copy-static.mjs",
     "watch": "tsc --watch",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist"
