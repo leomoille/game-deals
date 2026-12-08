@@ -1,51 +1,79 @@
 import { fetchAllGameData } from "./api.js";
+import type { MappedGame, SelectedStore } from "./types.js";
+
+type UIState = 'loading' | 'error' | 'empty' | 'ready';
+
+type PaginationState = {
+    currentPage: number;
+    totalPages: number | null;
+    hasNextPage: boolean;
+};
+
+type QueryState = {
+    search: string;
+    stores: SelectedStore[];
+    minPrice: number | null;
+    maxPrice: number | null;
+    minMetacritic: number;
+    sortBy: string;
+    isDescending: boolean;
+};
+
+function getRequiredElement<T extends Element>(selector: string, errorMessage: string): T {
+    const element = document.querySelector<T>(selector);
+    if (!element) {
+        throw new Error(errorMessage);
+    }
+    return element;
+}
 
 // DOM ELEMENTS
-const searchForm = document.querySelector('#search-form');
-const searchInput = document.querySelector('#search-input');
-
-const resultsCount = document.querySelector('#results-count');
-
-const sortBy = document.querySelector('#sort-by');
-const sortOrder = document.querySelector('#sort-order');
+const searchForm = getRequiredElement<HTMLFormElement>('#search-form', 'Formulaire de recherche introuvable dans le DOM.');
+const searchInput = getRequiredElement<HTMLInputElement>('#search-input', 'Champ de recherche introuvable dans le DOM.');
+const resultsCount = getRequiredElement<HTMLParagraphElement>('#results-count', 'Compteur de résultats introuvable dans le DOM.');
+const sortBy = getRequiredElement<HTMLSelectElement>('#sort-by', 'Sélection de tri introuvable dans le DOM.');
+const sortOrder = getRequiredElement<HTMLSelectElement>('#sort-order', 'Ordre de tri introuvable dans le DOM.');
 
 // FILTER STORES
-const filtersForm = document.querySelector('#filters-form');
-const storeOptions = document.querySelectorAll('input[name="storeID"]');
+const filtersForm = getRequiredElement<HTMLFormElement>('#filters-form', 'Formulaire de filtres introuvable dans le DOM.');
+const storeOptions = document.querySelectorAll<HTMLInputElement>('input[name="storeID"]');
+if (storeOptions.length === 0) {
+    throw new Error('Options de magasins introuvables dans le DOM.');
+}
 
-// FITLER PRICE RANGE
-const priceMinInput = document.querySelector('#filter-price-min');
-const priceMaxInput = document.querySelector('#filter-price-max');
+// FILTER PRICE RANGE
+const priceMinInput = getRequiredElement<HTMLInputElement>('#filter-price-min', 'Champ de prix minimum introuvable dans le DOM.');
+const priceMaxInput = getRequiredElement<HTMLInputElement>('#filter-price-max', 'Champ de prix maximum introuvable dans le DOM.');
 
 // FILTER METACRITIC VALUE SELECTOR
-const metacriticMinInput = document.querySelector('#filter-metacritic');
+const metacriticMinInput = getRequiredElement<HTMLSelectElement>('#filter-metacritic', 'Champ de score Metacritic introuvable dans le DOM.');
 
 // STATUS STATES, GRID & PAGINATION
-const loadingState = document.querySelector('#loading-state');
-const errorState = document.querySelector('#error-state');
-const errorMessage = document.querySelector('#error-message');
-const emptyState = document.querySelector('#empty-state');
-const dealsContainer = document.querySelector('#deals-grid');
-const pagination = document.querySelector('#pagination');
-const prevPageButton = document.querySelector('#prev-page');
-const nextPageButton = document.querySelector('#next-page');
-const pageInfo = document.querySelector('#page-info');
+const loadingState = getRequiredElement<HTMLDivElement>('#loading-state', 'État de chargement introuvable dans le DOM.');
+const errorState = getRequiredElement<HTMLDivElement>('#error-state', 'État d\'erreur introuvable dans le DOM.');
+const errorMessage = getRequiredElement<HTMLParagraphElement>('#error-message', 'Message d\'erreur introuvable dans le DOM.');
+const emptyState = getRequiredElement<HTMLDivElement>('#empty-state', 'État vide introuvable dans le DOM.');
+const dealsContainer = getRequiredElement<HTMLDivElement>('#deals-grid', 'Conteneur de promotions introuvable dans le DOM.');
+const pagination = getRequiredElement<HTMLElement>('#pagination', 'Pagination introuvable dans le DOM.');
+const prevPageButton = getRequiredElement<HTMLButtonElement>('#prev-page', 'Bouton de page précédente introuvable dans le DOM.');
+const nextPageButton = getRequiredElement<HTMLButtonElement>('#next-page', 'Bouton de page suivante introuvable dans le DOM.');
+const pageInfo = getRequiredElement<HTMLSpanElement>('#page-info', 'Info de page introuvable dans le DOM.');
 
 const INPUT_DEBOUNCE_MS = 350;
 
 let isLoading = false;
 let latestRequestId = 0;
-let activeController = null;
-let debounceTimerId = null;
+let activeController: AbortController | null = null;
+let debounceTimerId: ReturnType<typeof setTimeout> | null = null;
 
-const paginationState = {
+const paginationState: PaginationState = {
     currentPage: 0,
     totalPages: null,
     hasNextPage: false
 };
 
 // UNIFIED QUERY STATE (search + filters + sort -> sent to CheapShark API)
-const state = {
+const state: QueryState = {
     search: '',
     stores: [],
     minPrice: null,
@@ -56,7 +84,7 @@ const state = {
 };
 
 // HELPER
-function createGameCard(game) {
+function createGameCard(game: MappedGame): HTMLElement {
     const dealCard = document.createElement('article');
 
     // ==== HEADER/MEDIA ====
@@ -75,7 +103,7 @@ function createGameCard(game) {
 
     const dealBadgeDiscount = document.createElement('span');
     dealBadgeDiscount.classList.add('badge-discount');
-    dealBadgeDiscount.textContent = `-${parseInt(game.savings, 10)}%`;
+    dealBadgeDiscount.textContent = `-${Math.trunc(game.savings)}%`;
 
     const dealBadgeStore = document.createElement('span');
     dealBadgeStore.classList.add('badge-store', `badge-store--${game.storeName.toLowerCase().replace(/\s+/g, '-')}`);
@@ -100,7 +128,7 @@ function createGameCard(game) {
 
     const dealCardMetacritic = document.createElement('span');
     dealCardMetacritic.classList.add('score-badge', `score-badge--${game.metacriticScore >= 75 ? 'high' : game.metacriticScore >= 50 ? 'mid' : 'low'}`);
-    dealCardMetacritic.textContent = `Metacritic: ${game.metacriticScore === '0' ? 'N/A' : game.metacriticScore}`;
+    dealCardMetacritic.textContent = `Metacritic: ${game.metacriticScore === 0 ? 'N/A' : game.metacriticScore}`;
 
     dealCardBody.appendChild(dealCardTitle);
     dealCardRatingsContainer.appendChild(dealCardMetacritic);
@@ -117,11 +145,11 @@ function createGameCard(game) {
 
     const dealCardNormalPrice = document.createElement('span');
     dealCardNormalPrice.classList.add('price-block__normal');
-    dealCardNormalPrice.textContent = `$${game.normalPrice}`;
+    dealCardNormalPrice.textContent = `$${game.normalPrice.toFixed(2)}`;
 
     const dealCardSalePrice = document.createElement('span');
     dealCardSalePrice.classList.add('price-block__sale');
-    dealCardSalePrice.textContent = parseFloat(game.salePrice) === 0.00 ? 'FREE' : `$${game.salePrice}`;
+    dealCardSalePrice.textContent = game.salePrice === 0 ? 'FREE' : `$${game.salePrice.toFixed(2)}`;
 
     const dealCardShowOfferButton = document.createElement('a');
     dealCardShowOfferButton.classList.add('btn', 'btn--outline', 'deal-card__cta');
@@ -146,7 +174,7 @@ function createGameCard(game) {
 }
 
 // UI STATE HELPERS
-function setUIState(uiState, message = '') {
+function setUIState(uiState: UIState, message = '') {
     loadingState.hidden = uiState !== 'loading';
     errorState.hidden = uiState !== 'error';
     emptyState.hidden = uiState !== 'empty';
@@ -171,7 +199,7 @@ function updatePaginationUI() {
     nextPageButton.disabled = isLoading || !paginationState.hasNextPage;
 }
 
-function renderGames(gamesList) {
+function renderGames(gamesList: MappedGame[]) {
     const count = gamesList.length;
     const pageLabel = paginationState.totalPages !== null
         ? `Page ${paginationState.currentPage + 1} / ${paginationState.totalPages}`
@@ -193,18 +221,18 @@ function renderGames(gamesList) {
     setUIState('ready');
 }
 
-function parseNumberInput(value, fallback) {
+function parseNumberInput<T extends number | null>(value: string, fallback: T): number | T {
     if (value.trim() === '') return fallback;
     const parsed = parseFloat(value);
     return Number.isNaN(parsed) ? fallback : parsed;
 }
 
-function getSelectedStores() {
+function getSelectedStores(): SelectedStore[] {
     return Array.from(storeOptions)
         .filter(option => option.checked)
         .map(option => ({
             slug: option.value,
-            name: option.dataset.storeName
+            name: option.dataset.storeName ?? ''
         }));
 }
 
@@ -276,7 +304,7 @@ async function loadGames(pageNumber = 0) {
         renderGames(result.games);
         updatePaginationUI();
     } catch (error) {
-        if (error?.name === 'AbortError' || requestId !== latestRequestId) {
+        if ((error instanceof Error && error.name === 'AbortError') || requestId !== latestRequestId) {
             return;
         }
 

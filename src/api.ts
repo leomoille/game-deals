@@ -1,3 +1,13 @@
+import type {
+    AllowedStore,
+    CheapSharkDeal,
+    CheapSharkStore,
+    SelectedStore,
+    FetchAllGameDataOptions,
+    MappedGame,
+    FetchAllGameDataResult
+} from './types.js';
+
 const DEALS_URL = 'https://www.cheapshark.com/api/1.0/deals';
 const STORES_URL = 'https://www.cheapshark.com/api/1.0/stores';
 const DEAL_REDIRECT_URL = 'https://www.cheapshark.com/redirect?dealID=';
@@ -8,7 +18,7 @@ const DEFAULT_PAGE_SIZE = 60;
 // - Price et Title : croissant par défaut (desc=0)
 const DESCENDING_BY_DEFAULT_SORTS = new Set(['Savings', 'Metacritic']);
 
-const ALLOWED_STORES = {
+const ALLOWED_STORES: Record<string, AllowedStore> = {
     'steam': { id: '1', label: 'Steam', names: ['steam'] },
     'gog': { id: '7', label: 'GOG', names: ['gog'] },
     'ea-app': { id: '8', label: 'EA App', names: ['origin', 'ea app', 'ea'] },
@@ -16,9 +26,9 @@ const ALLOWED_STORES = {
     'epic-games-store': { id: '25', label: 'Epic Games Store', names: ['epic games store'] }
 };
 
-let storesPromise = null;
+let storesPromise: Promise<CheapSharkStore[]> | null = null;
 
-function resolveStoreId(slug, name, allStores) {
+function resolveStoreId(slug: string, name: string, allStores: CheapSharkStore[]): string | null {
     const config = ALLOWED_STORES[slug];
     const candidateNames = new Set([
         ...(config?.names ?? []),
@@ -32,7 +42,7 @@ function resolveStoreId(slug, name, allStores) {
     return match?.storeID ?? config?.id ?? null;
 }
 
-function resolveStoreIds(selectedStores, allStores) {
+function resolveStoreIds(selectedStores: SelectedStore[], allStores: CheapSharkStore[]): string[] {
     const targets = selectedStores.length > 0
         ? selectedStores
         : Object.keys(ALLOWED_STORES).map(slug => ({ slug, name: '' }));
@@ -40,27 +50,37 @@ function resolveStoreIds(selectedStores, allStores) {
     return [...new Set(
         targets
             .map(({ slug, name }) => resolveStoreId(slug, name, allStores))
-            .filter(Boolean)
+            .filter((id): id is string => Boolean(id))
     )];
 }
 
-function getStoreDisplayName(storeID, allStores) {
-    const store = allStores.find(s => s.storeID === storeID);
+function getStoreDisplayName(storeID: number, allStores: CheapSharkStore[]): string {
+    const store = allStores.find(s => parseInt(s.storeID, 10) === storeID);
     const apiName = store?.storeName?.toLowerCase();
 
     const allowed = Object.values(ALLOWED_STORES).find(
-        config => config.id === storeID || (apiName && config.names.includes(apiName))
+        config => parseInt(config.id, 10) === storeID || (apiName && config.names.includes(apiName))
     );
 
     return allowed?.label ?? store?.storeName ?? 'AUCUN ID TROUVÉ';
 }
 
-function resolveDescParam(sortBy, isDescending) {
+function parseApiFloat(value: string): number {
+    const parsed = Number.parseFloat(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function parseApiInt(value: string): number {
+    const parsed = Number.parseInt(value, 10);
+    return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function resolveDescParam(sortBy: string, isDescending: boolean): string {
     const isDefaultDesc = DESCENDING_BY_DEFAULT_SORTS.has(sortBy);
     return isDefaultDesc ? (isDescending ? '0' : '1') : (isDescending ? '1' : '0');
 }
 
-function buildDealUrl(dealID) {
+function buildDealUrl(dealID: string): string | null {
     if (typeof dealID !== 'string' || dealID.trim() === '') {
         return null;
     }
@@ -83,8 +103,8 @@ export async function fetchAllGameData({
     minMetacritic = 0,
     sortBy = 'Savings',
     isDescending = true,
-    signal
-} = {}) {
+    signal = null,
+}: FetchAllGameDataOptions = {}): Promise<FetchAllGameDataResult> {
     const allStores = await fetchStores();
 
     const dealsUrl = new URL(DEALS_URL);
@@ -125,20 +145,20 @@ export async function fetchAllGameData({
         ? parsedTotalPages
         : null;
 
-    const games = await gamesResponse.json();
+    const games: CheapSharkDeal[] = await gamesResponse.json();
 
-    const mappedGames = games.map(game => ({
+    const mappedGames: MappedGame[] = games.map((game) => ({
         title: game.title,
-        storeName: getStoreDisplayName(game.storeID, allStores),
+        storeName: getStoreDisplayName(parseInt(game.storeID, 10), allStores),
         gameID: game.gameID,
         dealID: game.dealID,
         dealUrl: buildDealUrl(game.dealID),
-        salePrice: game.salePrice,
-        normalPrice: game.normalPrice,
-        savings: game.savings,
-        metacriticScore: game.metacriticScore,
-        releaseDate: game.releaseDate,
-        dealRating: game.dealRating,
+        salePrice: parseApiFloat(game.salePrice),
+        normalPrice: parseApiFloat(game.normalPrice),
+        savings: parseApiFloat(game.savings),
+        metacriticScore: parseApiInt(game.metacriticScore),
+        releaseDate: game.releaseDate > 0 ? new Date(game.releaseDate * 1000) : null,
+        dealRating: parseApiFloat(game.dealRating),
         thumb: game.thumb
     }));
 
@@ -156,7 +176,7 @@ export async function fetchAllGameData({
     };
 }
 
-async function fetchStores() {
+async function fetchStores(): Promise<CheapSharkStore[]> {
     if (!storesPromise) {
         storesPromise = fetch(STORES_URL)
             .then(response => {
